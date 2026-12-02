@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
+import math
 import time
-from typing import Union
 
 import cv2
 import numpy as np
 
-Source = Union[int, str]
+Source = int | str
 
 
 def parse_source(raw: str) -> Source:
@@ -60,9 +60,9 @@ def capture_background(
         raise ValueError("seconds must be >= 0")
 
     fps = cap.get(cv2.CAP_PROP_FPS)
-    if not fps or fps != fps or fps <= 1:  # NaN / 0 / garbage -> assume 30
+    if not fps or math.isnan(fps) or fps <= 1:  # NaN / 0 / garbage -> assume 30
         fps = 30.0
-    target_frames = max(1, min(max_frames, int(round(seconds * fps)) or 1))
+    target_frames = max(1, min(max_frames, round(seconds * fps) or 1))
 
     for _ in range(max(0, warmup_frames)):
         if read_frame(cap) is None:

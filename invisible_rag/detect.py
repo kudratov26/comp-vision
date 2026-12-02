@@ -47,6 +47,14 @@ def color_ranges(name: str) -> list[tuple[tuple[int, int, int], tuple[int, int, 
     return COLOR_PRESETS[key]
 
 
+def _hsv_point(p: tuple[int, int, int]) -> np.ndarray:
+    """Clamp an (H, S, V) triple to OpenCV HSV ranges -> uint8 array."""
+    h = min(179, max(0, int(p[0])))
+    s = min(255, max(0, int(p[1])))
+    v = min(255, max(0, int(p[2])))
+    return np.array([h, s, v], dtype=np.uint8)
+
+
 class RagDetector:
     """Find the rag in a frame and return a uint8 mask (255 = hide, 0 = keep)."""
 
@@ -88,8 +96,8 @@ class RagDetector:
         hsv = cv2.cvtColor(cv2.GaussianBlur(frame, self._blur, 0), cv2.COLOR_BGR2HSV)
         mask = np.zeros(frame.shape[:2], dtype=np.uint8)
         for lower, upper in ranges:
-            lo = np.array(lower, dtype=np.uint8)
-            hi = np.array(upper, dtype=np.uint8)
+            lo = _hsv_point(lower)
+            hi = _hsv_point(upper)
             mask = cv2.bitwise_or(mask, cv2.inRange(hsv, lo, hi))
         return mask
 

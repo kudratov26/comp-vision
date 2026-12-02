@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 import time
 from pathlib import Path
@@ -127,7 +128,7 @@ def run(args: argparse.Namespace) -> int:
         background = np.ascontiguousarray(background)
 
         fps = cap.get(cv2.CAP_PROP_FPS)
-        if not fps or fps != fps or fps <= 1:
+        if not fps or math.isnan(fps) or fps <= 1:
             fps = 30.0
         if args.output is not None:
             writer = _make_writer(args.output, background.shape[:2], fps)
