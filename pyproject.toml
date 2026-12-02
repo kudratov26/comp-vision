@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "invisible-rag"
+version = "0.1.0"
+description = "Detect a rag (cloth) with a camera and make it invisible using computer vision."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "laziz" }]
+dependencies = [
+    "numpy>=1.24",
+    "opencv-python>=4.9",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+invisible-rag = "invisible_rag.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["invisible_rag*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
