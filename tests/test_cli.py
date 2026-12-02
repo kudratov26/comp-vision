@@ -78,3 +78,66 @@ def test_end_to_end_headless_video(tmp_path):
     assert n > 0
     # lossy output adds a little noise, but the ~60-90 level white rag must not appear
     assert worst_rag < worst_rest + 10.0
+
+
+# --- headless / GUI-fallback regression tests ----------------------------
+
+def test_highgui_available_false_when_gui_missing(monkeypatch):
+    import cv2
+
+    from invisible_rag import cli
+
+    def boom(*a, **k):
+        raise cv2.error("The function is not implemented")
+
+    monkeypatch.setattr(cv2, "namedWindow", boom)
+    assert cli._highgui_available() is False
+
+
+def test_falls_back_to_headless_when_no_gui(monkeypatch, tmp_path):
+    from invisible_rag import cli
+
+    src = tmp_path / "in.avi"
+    _write_synthetic_video(src)
+    monkeypatch.setattr(cli, "_highgui_available", lambda: False)
+
+    def no_imshow(*a, **k):  # must never be called in headless fallback
+        raise AssertionError("imshow called in headless mode")
+
+    monkeypatch.setattr(cv2, "imshow", no_imshow)
+    rc = main(["--source", str(src), "--background-seconds", "0.4"])  # no --no-display
+    assert rc == 0
+
+
+def test_destroy_all_windows_never_raises(monkeypatch):
+    import cv2
+
+    from invisible_rag import cli
+
+    def boom():
+        raise cv2.error("not implemented")
+
+    monkeypatch.setattr(cv2, "destroyAllWindows", boom)
+    cli._destroy_all_windows()  # should swallow
+
+
+def test_main_catches_cv2_error(monkeypatch):
+    import cv2
+
+    from invisible_rag import cli
+
+    def raise_cv2(_args):
+        raise cv2.error("opencv exploded")
+
+    monkeypatch.setattr(cli, "run", raise_cv2)
+    assert cli.main(["--no-display"]) == 1
+
+
+def test_main_catches_keyboard_interrupt(monkeypatch):
+    from invisible_rag import cli
+
+    def raise_ki(_args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli, "run", raise_ki)
+    assert cli.main(["--no-display"]) == 130

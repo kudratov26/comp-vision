@@ -107,11 +107,26 @@ def _make_writer(path: Path, frame_shape: tuple[int, int], fps: float) -> cv2.Vi
     return writer
 
 
+def _highgui_available() -> bool:
+    """Probe whether OpenCV has a working GUI backend (not a headless build / no display)."""
+    try:
+        cv2.namedWindow("_probe_", cv2.WINDOW_NORMAL)
+        cv2.destroyWindow("_probe_")
+        return True
+    except cv2.error:
+        return False
+
+
 def run(args: argparse.Namespace) -> int:
     source = parse_source(args.source)
     cap = open_capture(source, width=args.width, height=args.height)
     writer: cv2.VideoWriter | None = None
     display = not args.no_display
+    if display and not _highgui_available():
+        print("warning: no GUI available (headless OpenCV or no display); running without "
+              "preview. Use --no-display to silence, --output PATH to save video.",
+              file=sys.stderr)
+        display = False
     mode = args.mode
     show_debug = False
     snapshots = args.snapshots_dir
@@ -133,8 +148,11 @@ def run(args: argparse.Namespace) -> int:
         if args.output is not None:
             writer = _make_writer(args.output, background.shape[:2], fps)
 
-        print(f"Running (mode={mode}). Keys: q=quit b=background m=mode d=debug s=snapshot",
-              file=sys.stderr)
+        if display:
+            print(f"Running (mode={mode}). Keys: q=quit b=background m=mode d=debug s=snapshot",
+                  file=sys.stderr)
+        else:
+            print(f"Running (mode={mode}) headless.", file=sys.stderr)
 
         # --- main loop ---------------------------------------------------
         detector = _build_detector(args, mode)
@@ -154,39 +172,55 @@ def run(args: argparse.Namespace) -> int:
 
             if display:
                 view = cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR) if show_debug else result
-                cv2.imshow(args.window_name, view)
-                key = cv2.waitKey(1) & 0xFF
-                if key in (ord("q"), 27):  # q or Esc
-                    break
-                if key == ord("b"):
-                    print("Recapturing background... keep the scene clear.", file=sys.stderr)
-                    background = capture_background(cap, seconds=args.background_seconds)
-                    background = np.ascontiguousarray(background)
-                elif key == ord("m"):
-                    mode = "color" if mode == "auto" else "auto"
-                    detector = _build_detector(args, mode)
-                    print(f"mode={mode}", file=sys.stderr)
-                elif key == ord("d"):
-                    show_debug = not show_debug
-                elif key == ord("s"):
-                    snapshots.mkdir(parents=True, exist_ok=True)
-                    shot = snapshots / f"snapshot_{time.strftime('%Y%m%d_%H%M%S')}.png"
-                    cv2.imwrite(str(shot), result)
-                    print(f"saved {shot}", file=sys.stderr)
+                try:
+                    cv2.imshow(args.window_name, view)
+                    key = cv2.waitKey(1) & 0xFF
+                except cv2.error as exc:
+                    print(f"warning: preview window unavailable ({exc}); continuing headless",
+                          file=sys.stderr)
+                    display = False
+                else:
+                    if key in (ord("q"), 27):  # q or Esc
+                        break
+                    if key == ord("b"):
+                        print("Recapturing background... keep the scene clear.", file=sys.stderr)
+                        background = capture_background(cap, seconds=args.background_seconds)
+                        background = np.ascontiguousarray(background)
+                    elif key == ord("m"):
+                        mode = "color" if mode == "auto" else "auto"
+                        detector = _build_detector(args, mode)
+                        print(f"mode={mode}", file=sys.stderr)
+                    elif key == ord("d"):
+                        show_debug = not show_debug
+                    elif key == ord("s"):
+                        snapshots.mkdir(parents=True, exist_ok=True)
+                        shot = snapshots / f"snapshot_{time.strftime('%Y%m%d_%H%M%S')}.png"
+                        cv2.imwrite(str(shot), result)
+                        print(f"saved {shot}", file=sys.stderr)
         return 0
     finally:
         cap.release()
         if writer is not None:
             writer.release()
-        if display:
-            cv2.destroyAllWindows()
+        _destroy_all_windows()
+
+
+def _destroy_all_windows() -> None:
+    """Close any preview windows; never raise (headless builds can't)."""
+    try:
+        cv2.destroyAllWindows()
+    except cv2.error:
+        pass
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return run(args)
-    except (RuntimeError, ValueError) as exc:
+    except KeyboardInterrupt:
+        print("\ninterrupted", file=sys.stderr)
+        return 130
+    except (RuntimeError, ValueError, cv2.error) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 
