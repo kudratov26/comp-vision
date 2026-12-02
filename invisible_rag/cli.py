@@ -18,7 +18,7 @@ from .capture import (
     rewind,
 )
 from .detect import COLOR_PRESETS, MODES, DetectionConfig, RagDetector, color_ranges
-from .pipeline import process_frame
+from .invisibility import apply_invisibility
 
 WINDOW = "invisible-rag"
 
@@ -136,13 +136,14 @@ def run(args: argparse.Namespace) -> int:
               file=sys.stderr)
 
         # --- main loop ---------------------------------------------------
+        detector = _build_detector(args, mode)
         while True:
             frame = read_frame(cap)
             if frame is None:
                 break  # end of stream or read failure
 
-            detector = _build_detector(args, mode)
-            result = process_frame(frame, background, detector, feather=args.feather)
+            mask = detector.detect(frame, background)
+            result = apply_invisibility(frame, background, mask, feather=args.feather)
 
             if writer is not None:
                 out_frame = result
@@ -151,8 +152,7 @@ def run(args: argparse.Namespace) -> int:
                 writer.write(out_frame)
 
             if display:
-                view = cv2.cvtColor(detector.detect(frame, background), cv2.COLOR_GRAY2BGR) \
-                    if show_debug else result
+                view = cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR) if show_debug else result
                 cv2.imshow(args.window_name, view)
                 key = cv2.waitKey(1) & 0xFF
                 if key in (ord("q"), 27):  # q or Esc
@@ -163,6 +163,7 @@ def run(args: argparse.Namespace) -> int:
                     background = np.ascontiguousarray(background)
                 elif key == ord("m"):
                     mode = "color" if mode == "auto" else "auto"
+                    detector = _build_detector(args, mode)
                     print(f"mode={mode}", file=sys.stderr)
                 elif key == ord("d"):
                     show_debug = not show_debug
